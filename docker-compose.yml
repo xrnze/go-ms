@@ -1,0 +1,80 @@
+services:
+  db-master:
+    build: ./master
+    container_name: db-master
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - master_data:/var/lib/postgresql/data
+
+  db-slave-1:
+    build: ./slave
+    container_name: db-slave-1
+    ports:
+      - "5434:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      REPLICA_SLOT_NAME: replica_1
+    depends_on:
+      db-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    volumes:
+      - slave1_data:/var/lib/postgresql/data
+
+  db-slave-2:
+    build: ./slave
+    container_name: db-slave-2
+    ports:
+      - "5435:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      REPLICA_SLOT_NAME: replica_2
+    depends_on:
+      db-master:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    volumes:
+      - slave2_data:/var/lib/postgresql/data
+
+  app:
+    build: ./app
+    container_name: app
+    ports:
+      - "8080:8080"
+    environment:
+      MASTER_DSN: postgres://appuser:apppass@db-master:5432/appdb?sslmode=disable
+      SLAVE1_DSN: postgres://appuser:apppass@db-slave-1:5432/appdb?sslmode=disable
+      SLAVE2_DSN: postgres://appuser:apppass@db-slave-2:5432/appdb?sslmode=disable
+      HTTP_PORT: "8080"
+      DB_MAX_OPEN_CONNS: "25"
+      DB_MAX_IDLE_CONNS: "10"
+      DB_CONN_MAX_LIFETIME: "5m"
+    depends_on:
+      db-slave-1:
+        condition: service_healthy
+      db-slave-2:
+        condition: service_healthy
+
+volumes:
+  master_data:
+  slave1_data:
+  slave2_data:

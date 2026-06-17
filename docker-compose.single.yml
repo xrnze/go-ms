@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16
+    container_name: db-single
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - ./master/init/01-init.sql:/docker-entrypoint-initdb.d/01-init.sql
+
+  app:
+    build: ./app
+    container_name: app-single
+    ports:
+      - "8080:8080"
+    environment:
+      MASTER_DSN: postgres://appuser:apppass@db:5432/appdb?sslmode=disable
+      SLAVE1_DSN: postgres://appuser:apppass@db:5432/appdb?sslmode=disable
+      SLAVE2_DSN: postgres://appuser:apppass@db:5432/appdb?sslmode=disable
+      HTTP_PORT: "8080"
+      DB_MAX_OPEN_CONNS: "25"
+      DB_MAX_IDLE_CONNS: "10"
+      DB_CONN_MAX_LIFETIME: "5m"
+    depends_on:
+      db:
+        condition: service_healthy
